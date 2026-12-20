@@ -12,3 +12,6 @@ build/
 
 # Tu equipo de firma de Apple (se queda solo en tu Mac)
 Config/Local.xcconfig
+
+# Ajustes de Claude solo para tu Mac
+.claude/settings.local.json
