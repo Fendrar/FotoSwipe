@@ -2,7 +2,7 @@ import Foundation
 
 /// Todo lo que la app recuerda entre sesiones. Se guarda como JSON en Application Support.
 struct SavedState: Codable, Sendable {
-    /// Álbum que muestran los widgets de la Mac (deslizar a la derecha).
+    /// Álbum general opcional (por ejemplo, el de los widgets de la Mac): deslizar a la derecha manda ahí.
     var generalAlbumID: String?
     /// Álbumes que aparecen como botones debajo de cada foto.
     var quickAlbumIDs: [String] = []
@@ -13,6 +13,8 @@ struct SavedState: Codable, Sendable {
     /// Fotos que llegaron a la fototeca después de configurar la app, aunque su fecha sea vieja
     /// (por ejemplo, una foto antigua que te mandaron por AirDrop).
     var extraIDs: Set<String> = []
+    /// Fotos sin álbum que saltaste: no vuelven a esa pila hasta que pidas verlas otra vez.
+    var unfiledSkippedIDs: Set<String> = []
     /// Marca de la fototeca para saber qué fotos se añadieron desde la última vez.
     var changeToken: Data?
     var hideScreenshots: Bool = false
@@ -26,7 +28,7 @@ struct SavedState: Codable, Sendable {
 
     static let defaultEmptyAlbumTitles = ["WhatsApp"]
 
-    /// Fotos borradas en FotoSwipe que todavía tienes que borrar en Google Fotos (la más vieja primero).
+    /// Fotos borradas en PhotoSwipe que todavía tienes que borrar en Google Fotos (la más vieja primero).
     var googlePending: [GooglePendingPhoto] = []
     /// Si está apagado, lo que borras no se anota (útil si la copia de Google Fotos es semanal).
     var noteGoogleDeletes: Bool = true
@@ -45,7 +47,7 @@ struct SavedState: Codable, Sendable {
     /// Qué haces con General según el tipo de foto ("camera", "other"...), para aprender tu costumbre.
     var generalStats: [String: GeneralStat] = [:]
 
-    var isConfigured: Bool { generalAlbumID != nil && startDate != nil }
+    var isConfigured: Bool { startDate != nil }
 
     init() {}
 
@@ -57,6 +59,7 @@ struct SavedState: Codable, Sendable {
         startDate = try c.decodeIfPresent(Date.self, forKey: .startDate)
         reviewedIDs = try c.decodeIfPresent(Set<String>.self, forKey: .reviewedIDs) ?? []
         extraIDs = try c.decodeIfPresent(Set<String>.self, forKey: .extraIDs) ?? []
+        unfiledSkippedIDs = try c.decodeIfPresent(Set<String>.self, forKey: .unfiledSkippedIDs) ?? []
         changeToken = try c.decodeIfPresent(Data.self, forKey: .changeToken)
         hideScreenshots = try c.decodeIfPresent(Bool.self, forKey: .hideScreenshots) ?? false
         includeVideos = try c.decodeIfPresent(Bool.self, forKey: .includeVideos) ?? true

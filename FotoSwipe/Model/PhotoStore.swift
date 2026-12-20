@@ -10,6 +10,14 @@ final class PhotoStore {
         case needsPermission, denied, limited, needsSetup, ready
     }
 
+    /// Qué fotos hay en la pila.
+    enum PileMode: Equatable {
+        /// Las que llegaron desde la fecha de inicio y todavía no están en General.
+        case new
+        /// Todas las que no están en ningún álbum, de cualquier fecha.
+        case unfiled
+    }
+
     private struct UndoEntry {
         let asset: PHAsset
         let addedAlbumIDs: [String]
@@ -36,6 +44,9 @@ final class PhotoStore {
     private(set) var albums: [Album] = []
     /// Fotos pendientes; la primera es la tarjeta de arriba.
     private(set) var queue: [PHAsset] = []
+    private(set) var mode: PileMode = .new
+    /// Buscando las fotos sin álbum (en una fototeca grande tarda un momento).
+    private(set) var isSearching = false
     private(set) var state: SavedState
     private(set) var sessionClassified = 0
     /// Sube cada vez que la app termina de cambiar algo en Fotos, para refrescar lo que dependa de eso.
@@ -45,6 +56,10 @@ final class PhotoStore {
 
     @ObservationIgnored let imageManager = PHCachingImageManager()
     @ObservationIgnored private var collections: [String: PHAssetCollection] = [:]
+    /// Cada búsqueda de fotos sin álbum lleva un número; las respuestas viejas se descartan.
+    @ObservationIgnored private var searchNumber = 0
+    /// Fotos que clasificaste o borraste mientras se buscaba, para que no vuelvan a la pila.
+    @ObservationIgnored private var handledDuringSearch: Set<String> = []
 
     // IA en el iPhone
     @ObservationIgnored private let brain = PhotoBrain()
@@ -153,7 +168,7 @@ final class PhotoStore {
         guard phase == .ready || phase == .needsSetup else { return }
         loadAlbums()
 
-        // Si borraste el álbum general desde Fotos, hay que elegir otro.
+        // Si borraste el álbum general desde Fotos, la app sigue sin él (es opcional).
         if phase == .ready, let generalID = state.generalAlbumID, collections[generalID] == nil {
             state.generalAlbumID = nil
             persist()
@@ -211,6 +226,15 @@ final class PhotoStore {
     }
 
     private func buildQueue() {
+        switch mode {
+        case .new: buildNewQueue()
+        case .unfiled: searchUnfiled()
+        }
+    }
+
+    private func buildNewQueue() {
+        searchNumber += 1  // si estaba buscando fotos sin álbum, esa respuesta ya no sirve
+        isSearching = false
         guard let startDate = state.startDate else {
             queue = []
             return
@@ -252,6 +276,78 @@ final class PhotoStore {
         }
     }
 
+    // MARK: - Fotos sin álbum
+
+    /// Cambia lo que muestra la pila: las fotos nuevas o las que no están en ningún álbum.
+    func setMode(_ newMode: PileMode) {
+        guard newMode != mode else { return }
+        mode = newMode
+        queue = []
+        buildQueue()
+    }
+
+    /// Vuelven a la pila las fotos sin álbum que saltaste.
+    func showSkippedUnfiled() {
+        update { $0.unfiledSkippedIDs.removeAll() }
+    }
+
+    /// Busca en segundo plano para no trabar la pantalla.
+    private func searchUnfiled() {
+        searchNumber += 1
+        let number = searchNumber
+        handledDuringSearch = []
+        if queue.isEmpty { isSearching = true }
+        let ignored = emptiedAlbumIDs
+        let includeVideos = state.includeVideos
+        let hideScreenshots = state.hideScreenshots
+        Task.detached(priority: .userInitiated) {
+            let found = PhotoStore.unfiledAssets(ignoringAlbums: ignored, includeVideos: includeVideos,
+                                                 hideScreenshots: hideScreenshots)
+            await self.finishSearch(number, found: found)
+        }
+    }
+
+    private func finishSearch(_ number: Int, found: [PHAsset]) {
+        guard number == searchNumber, mode == .unfiled else { return }
+        let skipped = state.unfiledSkippedIDs
+        queue = found.filter { asset in
+            let id = asset.localIdentifier
+            return !skipped.contains(id) && !handledDuringSearch.contains(id)
+        }
+        isSearching = false
+        preheat()
+    }
+
+    /// Fotos que no están en ningún álbum, las más nuevas primero. Los álbumes que se vacían
+    /// (por ejemplo WhatsApp) no cuentan: una foto que solo está ahí sigue sin ordenar.
+    nonisolated private static func unfiledAssets(ignoringAlbums ignored: Set<String>, includeVideos: Bool,
+                                                  hideScreenshots: Bool) -> [PHAsset] {
+        var filed = Set<String>()
+        let albums = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: nil)
+        albums.enumerateObjects { album, _, _ in
+            // Las fotos de los álbumes compartidos son copias aparte, no las de tu fototeca.
+            guard album.assetCollectionSubtype != .albumCloudShared,
+                  !ignored.contains(album.localIdentifier) else { return }
+            PHAsset.fetchAssets(in: album, options: nil).enumerateObjects { asset, _, _ in
+                filed.insert(asset.localIdentifier)
+            }
+        }
+
+        let options = PHFetchOptions()
+        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+        let image = PHAssetMediaType.image.rawValue
+        let video = PHAssetMediaType.video.rawValue
+        options.predicate = includeVideos
+            ? NSPredicate(format: "mediaType == %d || mediaType == %d", image, video)
+            : NSPredicate(format: "mediaType == %d", image)
+        var result: [PHAsset] = []
+        PHAsset.fetchAssets(with: options).enumerateObjects { asset, _, _ in
+            guard !filed.contains(asset.localIdentifier), !(hideScreenshots && asset.isScreenshot) else { return }
+            result.append(asset)
+        }
+        return result
+    }
+
     private func preheat() {
         imageManager.stopCachingImagesForAllAssets()
         imageManager.startCachingImages(for: Array(queue.prefix(4)), targetSize: Self.cardImageSize,
@@ -285,13 +381,16 @@ final class PhotoStore {
         let used = Array(extraAlbumIDs.filter { $0 != state.generalAlbumID })
         queue.removeAll { $0.localIdentifier == id }
         state.reviewedIDs.insert(id)
+        handledDuringSearch.insert(id)
+        // Si la dejas sin álbum, no vuelve a esa pila (hasta que pidas ver las que saltaste).
+        if mode == .unfiled && !counted { state.unfiledSkippedIDs.insert(id) }
         for albumID in used { state.albumUsage[albumID, default: 0] += 1 }
         if counted {
             state.totalClassified += 1
             sessionClassified += 1
         }
         // Aprende tu costumbre con General para este tipo de foto, y la foto pasa a ser un ejemplo.
-        let kind = analyses[id]?.kind
+        let kind = state.generalAlbumID != nil ? analyses[id]?.kind : nil
         if let kind { state.generalStats[kind.rawValue, default: GeneralStat()].record(toGeneral) }
         let finalAlbums = current.union(targetIDs).subtracting(toRemove.map(\.localIdentifier))
         Task { await brain.remember(assetID: id, albums: finalAlbums) }
@@ -360,6 +459,8 @@ final class PhotoStore {
         let id = entry.asset.localIdentifier
         undoStack.removeAll { $0.asset.localIdentifier == id }
         state.reviewedIDs.remove(id)
+        state.unfiledSkippedIDs.remove(id)
+        handledDuringSearch.remove(id)
         if entry.wasExtra { state.extraIDs.insert(id) }
         for albumID in entry.usedAlbumIDs {
             let newUsage = max(0, usage(of: albumID) - 1)
@@ -397,6 +498,8 @@ final class PhotoStore {
                 queue.removeAll { $0.localIdentifier == id }
             }
             state.extraIDs.remove(id)
+            state.unfiledSkippedIDs.remove(id)
+            handledDuringSearch.insert(id)
             if noteForGoogle {
                 let pending = GooglePendingPhoto(creationDate: asset.creationDate,
                                                  isVideo: asset.mediaType == .video,
@@ -458,7 +561,7 @@ final class PhotoStore {
 
     // MARK: - Configuración
 
-    func completeSetup(generalID: String, quickIDs: [String], startDate: Date) {
+    func completeSetup(generalID: String?, quickIDs: [String], startDate: Date) {
         state.generalAlbumID = generalID
         state.quickAlbumIDs = quickIDs.filter { $0 != generalID }
         state.startDate = startDate
@@ -480,7 +583,10 @@ final class PhotoStore {
     /// Vuelve a mostrar las fotos que saltaste (las que ya están en General no vuelven).
     func resetReviewed() {
         undoStack.removeAll()
-        update { $0.reviewedIDs.removeAll() }
+        update {
+            $0.reviewedIDs.removeAll()
+            $0.unfiledSkippedIDs.removeAll()
+        }
     }
 
     // MARK: - Sugerencias con IA (todo en el iPhone)
@@ -527,7 +633,7 @@ final class PhotoStore {
 
         // General: las fotos de cámara y los animales siempre van. Para lo demás (WhatsApp, descargas…)
         // aprende tu costumbre: si casi nunca las mandas ahí, o si las parecidas no están ahí.
-        if analysis.kind == .other && analysis.animal == nil {
+        if generalID != nil && analysis.kind == .other && analysis.animal == nil {
             let stat = state.generalStats[analysis.kind.rawValue] ?? GeneralStat()
             if stat.total >= 5, stat.skipped * 4 >= stat.total * 3 {
                 toGeneral = false
@@ -537,6 +643,7 @@ final class PhotoStore {
                 reasons.append("Las parecidas no están en General")
             }
         }
+        if generalID == nil { toGeneral = false }  // sin álbum general, solo cuentan los otros álbumes
         return Suggestion(toGeneral: toGeneral, albumIDs: albumIDs, reasons: reasons)
     }
 

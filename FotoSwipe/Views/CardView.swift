@@ -71,7 +71,7 @@ struct CardView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
-        .accessibilityHint("Desliza a la derecha para General o a la izquierda para saltar")
+        .accessibilityHint("Desliza a la derecha para guardar o a la izquierda para saltar")
     }
 
     /// Fecha y tipo de foto en una cápsula de vidrio sobre la imagen.

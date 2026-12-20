@@ -11,9 +11,9 @@ struct SettingsView: View {
                 Section {
                     NavigationLink {
                         AlbumPickerList(title: "Álbum general", selection: generalBinding, allowsMultiple: false,
-                                        footer: "El álbum que muestran tus widgets en la Mac.")
+                                        footer: "Opcional. Toda foto que deslices a la derecha va aquí. Si tus widgets ya muestran todas tus fotos, no hace falta: toca el marcado para quitarlo.")
                     } label: {
-                        LabeledContent("General  →", value: store.generalAlbum?.title ?? "—")
+                        LabeledContent("General  →", value: store.generalAlbum?.title ?? "Ninguno")
                     }
                     NavigationLink {
                         AlbumPickerList(title: "Álbumes rápidos", selection: binding(\.quickAlbumIDs),
@@ -32,7 +32,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Álbumes")
                 } footer: {
-                    Text("Vaciar al clasificar: por ejemplo WhatsApp. Al mandar a General (o a otro álbum) una foto que guardó WhatsApp, sale de su álbum. Si saltas la foto, no se toca.")
+                    Text("Vaciar al clasificar: por ejemplo WhatsApp. Al guardar en un álbum una foto que guardó WhatsApp, sale de su álbum. Si saltas la foto, no se toca.")
                 }
 
                 Section {
@@ -45,7 +45,9 @@ struct SettingsView: View {
                         rulePicker("Fotos de cámara", systemImage: "camera.fill", rule: \.cameraAlbumID)
                         rulePicker("Capturas de pantalla", systemImage: "camera.viewfinder",
                                    rule: \.screenshotAlbumID)
-                        Toggle("Capturas también a General", isOn: binding(\.screenshotsToGeneral))
+                        if store.generalAlbum != nil {
+                            Toggle("Capturas también a General", isOn: binding(\.screenshotsToGeneral))
+                        }
                         if let progress = store.learningProgress {
                             LabeledContent("Aprendiendo de tus álbumes") {
                                 ProgressView(value: progress).frame(width: 100)
@@ -81,7 +83,7 @@ struct SettingsView: View {
                 }
 
                 Section("Números") {
-                    LabeledContent("Pendientes", value: "\(store.queue.count)")
+                    LabeledContent(store.mode == .unfiled ? "Sin álbum" : "Pendientes", value: "\(store.queue.count)")
                     LabeledContent("Clasificadas en esta sesión", value: "\(store.sessionClassified)")
                     LabeledContent("Clasificadas en total", value: "\(store.state.totalClassified)")
                 }
@@ -91,15 +93,22 @@ struct SettingsView: View {
                         confirmReset = true
                     }
                 } footer: {
-                    Text("Vuelven a la pila las fotos que no mandaste a tu álbum general.")
+                    Text("Vuelven a la pila las fotos que saltaste, también las que dejaste sin álbum.")
                 }
 
                 Section("Cómo se usa") {
-                    Label("Derecha: va a tu álbum general", systemImage: "arrow.right.circle.fill")
-                    Label("Izquierda: no va a General", systemImage: "arrow.left.circle.fill")
-                    Label("Toca un álbum antes de deslizar para guardarla también ahí", systemImage: "hand.tap.fill")
+                    if store.generalAlbum != nil {
+                        Label("Derecha: va a tu álbum general", systemImage: "arrow.right.circle.fill")
+                        Label("Izquierda: no va a General", systemImage: "arrow.left.circle.fill")
+                        Label("Toca un álbum antes de deslizar para guardarla también ahí", systemImage: "hand.tap.fill")
+                    } else {
+                        Label("Derecha: va a los álbumes que marcaste", systemImage: "arrow.right.circle.fill")
+                        Label("Izquierda: la salta", systemImage: "arrow.left.circle.fill")
+                        Label("Toca un álbum antes de deslizar para marcarlo", systemImage: "hand.tap.fill")
+                    }
                     Label("✨ La IA marca los álbumes que sugiere; Aceptar la manda ahí", systemImage: "sparkles")
                     Label("Toca la foto para verla completa", systemImage: "arrow.up.left.and.arrow.down.right")
+                    Label("Toca el título de arriba para ver las fotos que no están en ningún álbum", systemImage: "questionmark.folder")
                     Label("Deshacer devuelve la última foto y la saca de los álbumes", systemImage: "arrow.uturn.backward.circle.fill")
                     Label("Borrar la quita del iPhone y de iCloud, no de Google Fotos", systemImage: "trash.circle.fill")
                 }
@@ -153,7 +162,7 @@ struct SettingsView: View {
         Binding(
             get: { store.state.generalAlbumID.map { [$0] } ?? [] },
             set: { ids in
-                if let id = ids.last { store.update { $0.generalAlbumID = id } }
+                store.update { $0.generalAlbumID = ids.last }
             }
         )
     }

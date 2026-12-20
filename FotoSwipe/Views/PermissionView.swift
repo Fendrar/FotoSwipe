@@ -12,7 +12,7 @@ struct PermissionView: View {
             Text("Clasifica tus fotos deslizando")
                 .font(.title.bold())
                 .multilineTextAlignment(.center)
-            Text("FotoSwipe te muestra las fotos nuevas una por una. Desliza a la derecha para mandarlas a tu álbum general y toca botones para guardarlas también en otros álbumes.")
+            Text("PhotoSwipe te muestra las fotos nuevas una por una. Marca los álbumes que quieras y desliza a la derecha para guardarlas ahí.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
             Text("Necesita acceso completo a tus fotos. Nada sale de tu iPhone.")
@@ -43,8 +43,8 @@ struct AccessProblemView: View {
             Label(limited ? "Acceso limitado" : "Sin acceso a Fotos", systemImage: "lock.fill")
         } description: {
             Text(limited
-                 ? "Diste acceso solo a algunas fotos. Para ver las fotos nuevas y usar tus álbumes, FotoSwipe necesita acceso completo.\n\nVe a Ajustes → FotoSwipe → Fotos → Acceso completo."
-                 : "Ve a Ajustes → FotoSwipe → Fotos y elige Acceso completo.")
+                 ? "Diste acceso solo a algunas fotos. Para ver las fotos nuevas y usar tus álbumes, PhotoSwipe necesita acceso completo.\n\nVe a Ajustes → PhotoSwipe → Fotos → Acceso completo."
+                 : "Ve a Ajustes → PhotoSwipe → Fotos y elige Acceso completo.")
         } actions: {
             Button("Abrir Ajustes") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }

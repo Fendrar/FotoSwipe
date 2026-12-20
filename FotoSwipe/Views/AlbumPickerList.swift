@@ -71,7 +71,8 @@ struct AlbumPickerList: View {
                 selection.append(id)
             }
         } else {
-            selection = [id]
+            // Tocar el que ya está marcado lo quita (por ejemplo, para quedarte sin álbum general).
+            selection = selection == [id] ? [] : [id]
             dismiss()
         }
     }
@@ -118,7 +119,7 @@ struct MoreAlbumsSheet: View {
                         .disabled(already)
                     }
                 } footer: {
-                    Text("La foto se guarda en los álbumes marcados cuando la deslizas. A la derecha también va a tu álbum general.")
+                    Text(store.generalAlbum != nil ? "La foto se guarda en los álbumes marcados cuando la deslizas. A la derecha también va a tu álbum general." : "La foto se guarda en los álbumes marcados cuando la deslizas.")
                 }
             }
             .overlay {

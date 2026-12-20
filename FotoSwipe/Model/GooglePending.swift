@@ -1,7 +1,7 @@
 import Foundation
 import UIKit
 
-/// Foto que borraste en FotoSwipe pero que sigue en Google Fotos (ninguna app puede borrar ahí).
+/// Foto que borraste en PhotoSwipe pero que sigue en Google Fotos (ninguna app puede borrar ahí).
 /// Se guarda su fecha y una miniatura para que la encuentres en Google Fotos.
 struct GooglePendingPhoto: Codable, Sendable, Identifiable, Hashable {
     /// También es el nombre del archivo de la miniatura.

@@ -28,8 +28,13 @@ struct SwipeView: View {
                     VStack(spacing: 14) {
                         if !store.state.googlePending.isEmpty {
                             googleBanner
+                        } else if store.mode == .unfiled {
+                            Text(unfiledHint)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         } else if store.state.totalClassified < 10 {
-                            Text("→ General   ·   ← Saltar   ·   toca la foto para verla completa")
+                            Text(hasGeneral ? "→ General   ·   ← Saltar   ·   toca la foto para verla completa"
+                                            : "→ Guarda en los álbumes marcados   ·   ← Saltar")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -41,12 +46,25 @@ struct SwipeView: View {
                         actionButtons(for: top)
                     }
                     .padding(.bottom, 8)
+                } else if store.isSearching {
+                    ProgressView("Buscando fotos sin álbum…")
+                } else if store.mode == .unfiled {
+                    unfiledEmptyState
                 } else {
                     emptyState
                 }
             }
-            .navigationTitle(store.queue.isEmpty ? "FotoSwipe" : "\(store.queue.count) por clasificar")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            // Toca el título para cambiar entre las fotos nuevas y las que no están en ningún álbum.
+            .toolbarTitleMenu {
+                Picker("Qué fotos ver", selection: Binding(get: { store.mode }, set: { store.setMode($0) })) {
+                    Label("Fotos nuevas", systemImage: "photo.stack")
+                        .tag(PhotoStore.PileMode.new)
+                    Label("Sin álbum", systemImage: "questionmark.folder")
+                        .tag(PhotoStore.PileMode.unfiled)
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -76,11 +94,33 @@ struct SwipeView: View {
                 }
             }
             .onChange(of: suggestionKey, initial: true) { applySuggestion() }
+            .onChange(of: store.mode) {
+                resetChips()
+                offset = .zero
+            }
             .onChange(of: showMoreAlbums) { _, isOpen in
                 if isOpen { touchedChips = true }
             }
             .sensoryFeedback(.impact(weight: .medium), trigger: swipeFeedback)
         }
+    }
+
+    private var title: String {
+        switch (store.mode, store.queue.isEmpty) {
+        case (.new, true): "PhotoSwipe"
+        case (.new, false): "\(store.queue.count) por clasificar"
+        case (.unfiled, true): "Sin álbum"
+        case (.unfiled, false): "\(store.queue.count) sin álbum"
+        }
+    }
+
+    /// Explica qué hay en la pila de fotos sin álbum.
+    private var unfiledHint: String {
+        let emptied = store.emptiedAlbumIDs
+        let names = store.albums.filter { emptied.contains($0.id) }.map(\.title)
+        guard !names.isEmpty else { return "No están en ningún álbum   ·   ← la deja así" }
+        let verb = names.count == 1 ? "no cuenta" : "no cuentan"
+        return "No están en ningún álbum (\(names.joined(separator: ", ")) \(verb))   ·   ← la deja así"
     }
 
     // MARK: - Tarjetas
@@ -133,7 +173,8 @@ struct SwipeView: View {
         guard let asset = store.queue.first, !isFlying else { return }
         isFlying = true
         swipeFeedback += 1
-        let extras = (chosen ?? selectedExtras).subtracting(membership)
+        // Sin álbum general, a la izquierda solo se salta: no se guarda en los álbumes marcados.
+        let extras = !toGeneral && !hasGeneral ? Set<String>() : (chosen ?? selectedExtras).subtracting(membership)
         withAnimation(.easeOut(duration: 0.22)) {
             offset = CGSize(width: toGeneral ? 700 : -700, height: offset.height + 60)
         } completion: {
@@ -146,12 +187,22 @@ struct SwipeView: View {
         }
     }
 
+    /// El álbum general es opcional (por ejemplo, si tus widgets ya muestran todas tus fotos).
+    private var hasGeneral: Bool { store.generalAlbum != nil }
+
     private var rightLabel: String {
-        selectedExtras.isEmpty ? "GENERAL" : "GENERAL +\(selectedExtras.count)"
+        if hasGeneral {
+            return selectedExtras.isEmpty ? "GENERAL" : "GENERAL +\(selectedExtras.count)"
+        }
+        if selectedExtras.isEmpty { return "LISTA" }
+        if selectedExtras.count == 1, let name = store.album(withID: selectedExtras.first)?.title {
+            return name.uppercased()
+        }
+        return "\(selectedExtras.count) ÁLBUMES"
     }
 
     private var leftLabel: String {
-        if selectedExtras.isEmpty { return "SALTAR" }
+        if selectedExtras.isEmpty || !hasGeneral { return "SALTAR" }
         if selectedExtras.count == 1, let name = store.album(withID: selectedExtras.first)?.title {
             return "SOLO \(name.uppercased())"
         }
@@ -195,11 +246,14 @@ struct SwipeView: View {
     private func accept(_ suggestion: PhotoStore.Suggestion) {
         let extras = Set(suggestion.albumIDs)
         selectedExtras = extras
-        swipe(toGeneral: suggestion.toGeneral, extras: extras)
+        swipe(toGeneral: hasGeneral ? suggestion.toGeneral : true, extras: extras)
     }
 
     private func suggestionTitle(_ suggestion: PhotoStore.Suggestion) -> String {
         let names = suggestion.albumIDs.compactMap { store.album(withID: $0)?.title }
+        if !hasGeneral {
+            return names.isEmpty ? "Ningún álbum" : names.joined(separator: " + ")
+        }
         switch (suggestion.toGeneral, names.isEmpty) {
         case (true, true): return "General"
         case (true, false): return (["General"] + names).joined(separator: " + ")
@@ -219,7 +273,8 @@ struct SwipeView: View {
                         Text(suggestionTitle(suggestion))
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(1)
-                        Text(suggestion.reasons.isEmpty ? "Como la mayoría de tus fotos"
+                        Text(suggestion.reasons.isEmpty
+                             ? (hasGeneral ? "Como la mayoría de tus fotos" : "No se parece a tus álbumes")
                                                         : suggestion.reasons.joined(separator: " · "))
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -338,7 +393,7 @@ struct SwipeView: View {
                     undo()
                 }
                 .disabled(!store.canUndo)
-                GlassCircleButton(systemImage: "checkmark", size: 68, tint: Palette.yes, label: "Mandar a General") {
+                GlassCircleButton(systemImage: "checkmark", size: 68, tint: Palette.yes, label: hasGeneral ? "Mandar a General" : "Guardar en los álbumes marcados") {
                     swipe(toGeneral: true)
                 }
                 GlassCircleButton(systemImage: "rectangle.stack.badge.plus", size: 50, tint: .accentColor,
@@ -370,12 +425,37 @@ struct SwipeView: View {
         } actions: {
             Button("Buscar fotos nuevas") { store.refresh() }
                 .buttonStyle(.glassProminent)
+            Button("Ver fotos sin álbum") { store.setMode(.unfiled) }
+                .buttonStyle(.glass)
             if store.canUndo {
                 Button("Deshacer la última") { undo() }
                     .buttonStyle(.glass)
             }
             if !store.state.googlePending.isEmpty {
                 googleBanner
+            }
+        }
+    }
+
+    private var unfiledEmptyState: some View {
+        ContentUnavailableView {
+            Label("Ninguna foto sin álbum", systemImage: "checkmark.seal.fill")
+        } description: {
+            if store.state.unfiledSkippedIDs.isEmpty {
+                Text("Todas tus fotos están en algún álbum.")
+            } else {
+                Text("Solo quedan sin álbum las que saltaste.")
+            }
+        } actions: {
+            if !store.state.unfiledSkippedIDs.isEmpty {
+                Button("Volver a ver las que saltaste") { store.showSkippedUnfiled() }
+                    .buttonStyle(.glassProminent)
+            }
+            Button("Ver fotos nuevas") { store.setMode(.new) }
+                .buttonStyle(.glass)
+            if store.canUndo {
+                Button("Deshacer la última") { undo() }
+                    .buttonStyle(.glass)
             }
         }
     }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Primera configuración: álbum general, álbumes rápidos y desde cuándo clasificar.
+/// Primera configuración: álbumes rápidos, álbum general (opcional) y desde cuándo clasificar.
 struct SetupView: View {
     enum StartChoice: String, CaseIterable, Identifiable {
         case today = "Desde hoy"
@@ -27,7 +27,7 @@ struct SetupView: View {
                             .foregroundStyle(.tint)
                         Text("Configura tus álbumes")
                             .font(.title3.bold())
-                        Text("Desliza a la derecha para mandar una foto a tu álbum general, el de los widgets. Tus otros álbumes aparecen como botones debajo de cada foto.")
+                        Text("Tus álbumes aparecen como botones debajo de cada foto: márcalos y desliza a la derecha para guardarla ahí. A la izquierda, la saltas.")
                             .foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 6)
@@ -36,16 +36,16 @@ struct SetupView: View {
                 Section {
                     NavigationLink {
                         AlbumPickerList(title: "Álbum general", selection: $general, allowsMultiple: false,
-                                        footer: "Elige el álbum que muestran tus widgets en la Mac.")
+                                        footer: "Toda foto que deslices a la derecha va aquí. Toca el marcado para quitarlo.")
                     } label: {
                         LabeledContent("Álbum general") {
-                            Text(store.album(withID: general.first)?.title ?? "Elegir…")
+                            Text(store.album(withID: general.first)?.title ?? "Ninguno")
                         }
                     }
                 } header: {
-                    Text("Deslizar a la derecha →")
+                    Text("Opcional")
                 } footer: {
-                    Text("El álbum que muestran tus widgets en la Mac.")
+                    Text("Un álbum al que va toda foto que deslizas a la derecha, por ejemplo el de tus widgets. Si tus widgets ya muestran todas tus fotos, no hace falta.")
                 }
 
                 Section {
@@ -74,10 +74,12 @@ struct SetupView: View {
                 } header: {
                     Text("¿Qué fotos clasificar?")
                 } footer: {
-                    Text("Después, cada foto nueva que llegue a tu iPhone aparecerá sola en la pila. Las que ya están en tu álbum general no aparecen.")
+                    Text(general.isEmpty
+                         ? "Después, cada foto nueva que llegue a tu iPhone aparecerá sola en la pila."
+                         : "Después, cada foto nueva que llegue a tu iPhone aparecerá sola en la pila. Las que ya están en tu álbum general no aparecen.")
                 }
             }
-            .navigationTitle("FotoSwipe")
+            .navigationTitle("PhotoSwipe")
             .safeAreaInset(edge: .bottom) {
                 Button {
                     finish()
@@ -88,7 +90,6 @@ struct SetupView: View {
                 }
                 .buttonStyle(.glassProminent)
                 .controlSize(.extraLarge)
-                .disabled(general.isEmpty)
                 .padding(.horizontal, 20)
                 .padding(.bottom, 8)
             }
@@ -114,7 +115,6 @@ struct SetupView: View {
     }
 
     private func finish() {
-        guard let generalID = general.first else { return }
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)
         let date: Date
@@ -124,6 +124,6 @@ struct SetupView: View {
         case .month: date = calendar.date(byAdding: .day, value: -30, to: today) ?? today
         case .custom: date = calendar.startOfDay(for: customDate)
         }
-        store.completeSetup(generalID: generalID, quickIDs: quick, startDate: date)
+        store.completeSetup(generalID: general.first, quickIDs: quick, startDate: date)
     }
 }

@@ -189,9 +189,9 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = FotoSwipe;
+				INFOPLIST_KEY_CFBundleDisplayName = PhotoSwipe;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "FotoSwipe necesita acceso completo a tus fotos para mostrarte las nuevas y guardarlas en tus álbumes.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "PhotoSwipe necesita acceso completo a tus fotos para mostrarte las nuevas y guardarlas en tus álbumes.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -219,9 +219,9 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = FotoSwipe;
+				INFOPLIST_KEY_CFBundleDisplayName = PhotoSwipe;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "FotoSwipe necesita acceso completo a tus fotos para mostrarte las nuevas y guardarlas en tus álbumes.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "PhotoSwipe necesita acceso completo a tus fotos para mostrarte las nuevas y guardarlas en tus álbumes.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

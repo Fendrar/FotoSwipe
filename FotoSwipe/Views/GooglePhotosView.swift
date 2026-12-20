@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Fotos que borraste en FotoSwipe y que todavía están en Google Fotos.
+/// Fotos que borraste en PhotoSwipe y que todavía están en Google Fotos.
 struct GooglePhotosView: View {
     @Environment(PhotoStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -30,7 +30,7 @@ struct GooglePhotosView: View {
             .overlay {
                 if items.isEmpty {
                     ContentUnavailableView("Nada pendiente", systemImage: "checkmark.circle",
-                                           description: Text("Cuando borres una foto en FotoSwipe aparecerá aquí para que la borres también en Google Fotos."))
+                                           description: Text("Cuando borres una foto en PhotoSwipe aparecerá aquí para que la borres también en Google Fotos."))
                 }
             }
             .navigationTitle("Borrar en Google Fotos")
